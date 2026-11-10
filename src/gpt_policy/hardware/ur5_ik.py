@@ -41,6 +41,9 @@ class Chain:
 
 NOMINAL_CHAIN = Chain((0.0,) * 6, _A, _D, _ALPHA)
 
+# Largest joint move (rad, any joint) from the seed for which ``UR5IK.solve`` trusts the seed-first fast path.
+SEED_FIRST_MAX_STEP_RAD = 0.05
+
 
 def chain_from_settings(settings) -> Chain:
     """This arm's calibrated chain from ``robot.kinematics_calibration``, else the nominal UR5."""
@@ -198,34 +201,57 @@ class UR5IK:
         target = np.asarray(target, dtype=float)
         seed = np.asarray(seed, dtype=float)
         with self.lock:
-            best, best_cost, nearest = None, np.inf, (1e30, 1e30)
-            candidates = analytic_solutions(pose_to_matrix(target))
-            if self.chain is not NOMINAL_CHAIN:
-                # The closed form is nominal; the seed itself is the exact answer when the target
-                # is the seed's own pose, and keeps near-singular wrists from drifting.
-                candidates = [self._newton(target, candidate) for candidate in [*candidates, seed]]
-            for candidate in candidates:
-                joints = _wrap_near(candidate, seed, self.lower, self.upper)
-                if joints is None:
-                    continue
-                translation, rotation = self.error(target, joints)
-                if not self._within(translation, rotation):
-                    nearest = min(nearest, (translation, rotation))
-                    continue
-                cost = float(np.max(np.abs(joints - seed)))
-                if cost < best_cost:
-                    best, best_cost = joints, cost
-            if best is not None:
-                return best
-            refined = self._refine(target, seed)
-            if refined is not None:
-                return refined
-            translation, rotation = nearest
-            raise TrajectoryIKError(
-                segment=segment, sample=sample, status=-1, status_name="UR5_NO_BRANCH",
-                translation_error_m=translation, rotation_error_rad=rotation,
-                reason="ik_residual_above_tolerance" if translation < 1e29 else "ik_joint_limit",
-            )
+            fast = self._polish_seed(target, seed)
+            if fast is not None:
+                return fast
+            return self._solve_branches(target, seed, segment, sample)
+
+    def _polish_seed(self, target: np.ndarray, seed: np.ndarray):
+        """Seed-first fast path for a calibrated chain; ``None`` means use the full branch search.
+
+        Along a sampled path each target is a fraction of a millimetre from the last solution, so
+        polishing the seed alone reaches the answer. The full search polishes all eight closed-form
+        branches plus the seed (about nine Newton solves per sample) only to pick the one nearest
+        the seed. The fast path is taken only when the result is within the execution tolerance and
+        moved less than ``SEED_FIRST_MAX_STEP_RAD``; a branch change or a wrist singularity moves
+        further than that, and then the full search decides exactly as before.
+        """
+        if self.chain is NOMINAL_CHAIN:
+            return None  # the closed form is already exact; there is nothing slow to skip
+        joints = _wrap_near(self._newton(target, seed), seed, self.lower, self.upper)
+        if joints is None or float(np.max(np.abs(joints - seed))) >= SEED_FIRST_MAX_STEP_RAD:
+            return None
+        return joints if self._within(*self.error(target, joints)) else None
+
+    def _solve_branches(self, target, seed, segment, sample):
+        best, best_cost, nearest = None, np.inf, (1e30, 1e30)
+        candidates = analytic_solutions(pose_to_matrix(target))
+        if self.chain is not NOMINAL_CHAIN:
+            # The closed form is nominal; the seed itself is the exact answer when the target
+            # is the seed's own pose, and keeps near-singular wrists from drifting.
+            candidates = [self._newton(target, candidate) for candidate in [*candidates, seed]]
+        for candidate in candidates:
+            joints = _wrap_near(candidate, seed, self.lower, self.upper)
+            if joints is None:
+                continue
+            translation, rotation = self.error(target, joints)
+            if not self._within(translation, rotation):
+                nearest = min(nearest, (translation, rotation))
+                continue
+            cost = float(np.max(np.abs(joints - seed)))
+            if cost < best_cost:
+                best, best_cost = joints, cost
+        if best is not None:
+            return best
+        refined = self._refine(target, seed)
+        if refined is not None:
+            return refined
+        translation, rotation = nearest
+        raise TrajectoryIKError(
+            segment=segment, sample=sample, status=-1, status_name="UR5_NO_BRANCH",
+            translation_error_m=translation, rotation_error_rad=rotation,
+            reason="ik_residual_above_tolerance" if translation < 1e29 else "ik_joint_limit",
+        )
 
     def _refine(self, target: np.ndarray, seed: np.ndarray):
         """Damped least squares from the seed; covers wrist singularities."""

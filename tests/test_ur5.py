@@ -105,6 +105,31 @@ def test_calibrated_solve_returns_the_seed_for_its_own_pose_even_near_a_wrist_si
     assert np.abs(ik.solve(ik.forward_kinematics(seed), seed, 0, 0) - seed).max() < 1e-9
 
 
+def test_seed_first_solve_matches_the_full_branch_search_along_a_path_with_one_newton_solve_per_sample():
+    ik = UR5IK(chain=Chain.from_calibration(CALIBRATION))
+    newton_calls = []
+    original = ik._newton
+    ik._newton = lambda *args: newton_calls.append(1) or original(*args)
+    joints = HOME.copy()
+    for step in range(40):
+        previous = joints
+        joints = previous + np.array([0.002, 0.001, -0.001, 0.0015, 0.0005, -0.002])
+        target = ik.forward_kinematics(joints)
+        newton_calls.clear()
+        fast = ik.solve(target, previous, 1, step)
+        assert len(newton_calls) == 1  # the full search polishes up to nine candidates
+        full = ik._solve_branches(target, previous, 1, step)
+        assert np.abs(fast - full).max() < 1e-3
+        assert ik.error(target, fast)[0] < 1e-3
+
+
+def test_seed_first_solve_falls_back_to_the_full_search_for_a_large_move():
+    ik = UR5IK(chain=Chain.from_calibration(CALIBRATION))
+    target = ik.forward_kinematics(HOME + np.array([0.5, 0.2, -0.3, 0.4, 0.1, -0.5]))
+    assert ik._polish_seed(target, HOME) is None  # farther than SEED_FIRST_MAX_STEP_RAD from the seed
+    assert np.array_equal(ik.solve(target, HOME, 1, 1), ik._solve_branches(target, HOME, 1, 1))
+
+
 def test_opening_maps_to_robotiq_register():
     assert (opening_to_raw(1.0), opening_to_raw(0.0), opening_to_raw(0.5)) == (0, 255, 128)
     with pytest.raises(ValueError):
