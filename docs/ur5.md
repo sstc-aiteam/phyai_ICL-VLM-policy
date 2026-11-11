@@ -114,6 +114,40 @@ What the trials showed:
 - **Keep hands out of the scene.** The model noticed a hand in the view once, but only the e-stop and the pendant limits are real protection.
 - **Costs** were about $0.4-0.6 per run for Astra by the log's estimate; Terra has no entry in `harness/prices.json` and shows as unpriced.
 
+## Mask from a chair seat into a trash can
+
+Ten runs of "pick up the mask from the red mat and put it in the off-white trash can" with Terra and `runtime.max_decisions` = 30, numbered M1-M10 to keep them apart from the table above. The mask lay flat on the red seat of a chair; the can stood on the floor beside the chair with its lid open. Neither is at table height, so the table's `robot.min_tcp_z_m` = 0.243 m blocked every grasp until it was lowered to 0.07 m for this scene (put it back for table work). The request file is `request_json/pick-mask-red-mat-to-trash-can.json`.
+
+Numbers the model was given (measured with the D405 depth, read-only, then the arm hovered about 0.35 m from the seat):
+
+| Item | Value (base frame) |
+| --- | --- |
+| Seat surface under the mask | z = 0.079 m (plane fit, 3 mm residual, about 6 degree tilt; good to about 5 mm) |
+| Grasp | fingertips at z = 0.083 m, closed there |
+| Nearest can rim | about x = 0.497, y = 0.253, z = 0.178 m (triangulated by the model in M8) |
+| Placement point | 5 cm inside that rim, x = 0.454, y = 0.227; released from z = 0.3-0.4 m |
+
+| # | what happened |
+| --- | --- |
+| M1 | floor 0.243 m, no heights given: the model estimated the cloth at z = 0.12 m, the step to 0.230 m was refused, and it gave up at decision 20 without touching anything |
+| M2 | floor 0.1 m: the model's two estimates of the seat were 0.065 m and 0.053 m, below the floor, and it gave up at decision 13 |
+| M3 | floor 0.07 m, grasp z = 0.083 m given: held on the first close, carried to the can and released from (0.4, 0.5, 0.48); the model reported the mask in the can on its last decision (30 of 30); not confirmed by the operator |
+| M4 | cancelled by the operator at decision 3 |
+| M5 | protective stop at decision 9, before any grasp, while turning the gripper to point down at (0.02, 0.4, 0.5); the pendant reason was not read |
+| M6 | held on the first close, but the held mask hid the can from the wrist camera; after about 10 decisions of searching it put the mask back on the seat and gave up at decision 30 |
+| M7 | cancelled by the operator at decision 12, still looking for the can with an empty gripper |
+| M8 | request changed to look for the can first with an empty gripper: nearest rim and placement point measured, grasp, carry and release worked; the budget ran out at decision 30 while checking the landing; not confirmed |
+| M9 | same, with the rim and placement numbers given: 19 decisions, `done` called; mask in the can (confirmed) |
+| M10 | the mask had been moved about 9 cm and was re-measured by depth: 27 decisions, released from z = 0.3 m (12 cm over the rim); the model gave up on checking the landing; mask in the can (confirmed) |
+
+What the runs showed:
+
+- **The floor has to sit below the real surface, and the model cannot find the surface.** Its visual estimates of the seat height ran from 0.05 m to 0.12 m. From the home pose, 0.75 m away, depth read the seat 2 cm high with a 17 degree tilt; from 0.35 m it gave 0.079 m and 6 degrees, which is where the D405 is accurate. Measure a new surface from 0.3-0.4 m, then set the floor a few millimetres below it and give the model an absolute grasp z.
+- **Look for the can before the grasp.** A held mask blocks the wrist camera (M6). With the request ordered "find the can first, with the gripper empty" and the nearest-rim height and a point 5 cm inside it given, M9 and M10 released correctly. Run M3 also worked, but it spent most of its budget finding the can.
+- **Checking the landing is the weak step.** The can rim and the arm hide the inside from most views. M8 and M10 both ran out or gave up while verifying, and only the operator could confirm the result.
+- **Objects move between runs.** The mask was about 9 cm from where the request said before M10, and the arm's start pose changed between runs. Re-measure the position by depth before each run; the request holds the position as numbers.
+- **Cancelling a run:** send Ctrl-C (SIGINT) to the Python process itself, not to its shell wrapper. The harness stops the motion and homes the arm; a second Ctrl-C skips the homing.
+
 ## Behaviour to know
 
 - **Frames.** Poses are in the controller base frame (what RTDE reports). The model sees the calibrated fingertip TCP.
