@@ -8,13 +8,13 @@
   "camera_backend": "realsense",
   "runtime": {
     "robot_model": "UR5-CB3",
-    "interface": "192.168.50.51",
+    "interface": "192.168.50.52",
     "right_interface": null,
     "trajectory_hz": 125.0
   },
   "robot": {
     "robotiq_preamble": "src/gpt_policy/hardware/robotiq_preamble.py",
-    "min_tcp_z_m": 0.243,
+    "min_tcp_z_m": 0.083,
     "kinematics_calibration": {"dh_theta": [1.4046709602427362e-05, -1.0667405705515913, 1.0597476489326159, 0.006871914746597391, 1.217511230737771e-05, 4.844992693619869e-05], "dh_a": [7.105856908529943e-05, -0.20551391937761987, -0.39221713329545993, 7.873746432614875e-05, 3.9321789037181836e-05, 0.0], "dh_d": [0.08922112926639071, 227.85419881246582, -228.1449493293873, 0.40092686041540593, 0.09480852379818619, 0.08258423411251604], "dh_alpha": [1.5704928138799201, -0.0016351448055779852, 0.009384731158707702, 1.5701325921139673, -1.5703626259402443, 0.0]}
   },
   "cameras": {
@@ -42,13 +42,13 @@
     "calibration_source": "Factory intrinsics read from the D405 (serial 260422275184) at 640x480 RGB; not a measured calibration."
   },
   "calibration": {
-    "tcp_definition": "UR tool0 flange frame, +z out of the flange toward the fingers. Translation below is the Robotiq 2F-85 closed-fingertip offset: 153 mm, chosen so that a pad touch and a ruler-measured hover both agree with the camera-derived paper height (a ruler gave 150 mm; a six-touch pivot gave 162 mm but pads roll on their edge as the tool tilts, which biases it). It is good to about 3 mm.",
+    "tcp_definition": "UR tool0 flange frame, +z out of the flange toward the fingers. Translation below is the Robotiq 2F-85 closed-fingertip offset: 172 mm, from the 2026-11-30 hover test (a ruler read 30 mm where 153 mm predicted 50 mm; D405 measurements of the closed pads agreed at about 171-173 mm). Earlier work used 153 mm. Confirmed by a second ruler hover at another board corner with the tool tilted 25 degrees (mean pad-end height 50.5 mm for 50 mm). Good to about 3 mm.",
     "link6_from_sdk_eef": [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]],
-    "link6_from_tcp": [[1,0,0,0],[0,1,0,0],[0,0,1,0.153],[0,0,0,1]],
+    "link6_from_tcp": [[1,0,0,0],[0,1,0,0],[0,0,1,0.172],[0,0,0,1]],
     "link6_from_camera": {
-      "left": [[-0.01081, -0.836862, -0.547307, 0.067473], [0.999935, -0.010993, -0.002941, -0.011022], [-0.003556, -0.547303, 0.836927, 0.053683], [0, 0, 0, 1]]
+      "left": [[0.999634, 0.02626, 0.006443, -0.010753], [-0.025469, 0.834449, 0.550496, -0.06868], [0.009079, -0.550458, 0.834813, 0.053502], [0, 0, 0, 1]]
     },
     "base_from_camera": {}
   },
-  "calibration_note": "Camera intrinsics are the D405 factory values. link6_from_camera.left is a hand-eye fit to a chessboard of 8x5 inner corners with 14.0 mm squares (the residual is sharply lowest there: 1.33 px at 13.0, 0.48 at 14.0, 1.52 at 15.0), from four hand-guided start poses of one fixed board: 37 poses, 0.48 px corner RMS (var/handeye/combined-20261028-103019.json). Measured end to end by hovering the fingertip over a corner: sideways error under about 1 cm, vertical about 9 mm before the fingertip offset was changed from 162 to 153 mm. Verify before precise work. Set the controller's own TCP to zero so RTDE poses are flange poses."
+  "calibration_note": "Camera intrinsics are the D405 factory values. link6_from_camera.left is a hand-eye fit to a chessboard of 8x5 inner corners with 14.0 mm squares (corner residual 0.77 px at 13.0, 0.33 at 14.0, 0.83 at 15.0; D405 depth measured the squares at 13.95 mm), redone on 2026-11-30 because the camera is now mounted about 90 degrees from the previous fit: four start poses of one fixed board on a chair seat, 39 poses, 0.33 px corner RMS, board position scatter 1.05 mm (var/handeye/combined-20261130.json). Leaving out any one start pose moves the held-out board position by at most 0.6 mm. Ruler hover test over one board corner the same day: 0 mm sideways; vertical 20 mm low with the old 153 mm fingertip offset, while D405 depth put the paper within 1.4 mm of this calibration, so the offset was changed to 172 mm. A second hover with 172 mm, diagonally opposite corner, tool tilted 25 degrees, read 46 and 55 mm at the two pad-end edges (mean 50.5 mm, expected 50) and 0 mm sideways. A model-driven hover over a 25 mm tall part read 44 mm above it with the ruler (close-range D405 depth predicted 42 to 44) and 0 mm sideways. Grasp and release z values found with 153 mm need re-checking. robot.min_tcp_z_m = 0.083 is for the chair seat only (measured 2026-11-30: z 0.064 to 0.080 m, sloping about 3 degrees down toward +x; close-range depth later read one spot about 6 mm lower, so the floor can sit higher above the seat than that suggests): measure again and reset it before working on any other surface; on a higher surface such as the table this floor does not protect it. Verify before precise work. Set the controller's own TCP to zero so RTDE poses are flange poses."
 }
