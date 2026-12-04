@@ -3,6 +3,6 @@
   "executable": "codex",
   "effort": "medium",
   "live_image_window": null,
-  "task_name_model": "gpt-5.6-luna",
-  "task_name_effort": "low"
+  "task_name_model": "gpt-6-luna",
+  "task_name_effort": "medium"
 }
